@@ -7,9 +7,7 @@
 # which needs the infer goal before it), then to .sodg files by `phino
 # sodg --drop-tests`, which leaves out their unit tests, then to binary
 # .reo files by REO, and then merged into target/runtime.reo, which
-# tests/eo_test.rs dataizes. The objects that phino can't print, for
-# example, because the dealpha goal left a positional argument in them,
-# are skipped with a warning.
+# tests/eo_test.rs dataizes.
 
 .ONESHELL:
 .SHELLFLAGS := -e -o pipefail -c
@@ -49,12 +47,8 @@ $(REO):
 
 target/eo/sodg/%.sodg: $(XMIR)/%.xmir
 	mkdir -p $(@D)
-	if $(PHINO) sodg --input xmir --drop-tests $< > $@.tmp; then
-	  mv $@.tmp $@
-	else
-	  rm -f $@.tmp
-	  echo "WARNING: phino can't print $<, it is skipped"
-	fi
+	$(PHINO) sodg --input xmir --drop-tests $< > $@.tmp
+	mv $@.tmp $@
 
 target/eo/reo/%.reo: target/eo/sodg/%.sodg $(REO)
 	mkdir -p $(@D)
