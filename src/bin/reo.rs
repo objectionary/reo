@@ -174,6 +174,15 @@ pub fn main() -> Result<()> {
                         .action(ArgAction::Set),
                 )
                 .arg(
+                    Arg::new("capacity")
+                        .long("capacity")
+                        .required(false)
+                        .default_value("100000")
+                        .value_parser(value_parser!(usize))
+                        .help("The number of cells of the graph, all allocated at the start")
+                        .action(ArgAction::Set),
+                )
+                .arg(
                     Arg::new("file")
                         .required(true)
                         .value_parser(PathValueParser {})
@@ -334,7 +343,11 @@ pub fn main() -> Result<()> {
                 start.elapsed()
             );
             info!("Dataizing the '{object}' object...");
-            let mut uni = Universe::from_graph(g)?;
+            let cap = *subs
+                .get_one::<usize>("capacity")
+                .context("The capacity is required")?;
+            info!("Allocating {cap} cells for the graph");
+            let mut uni = Universe::with_capacity(g, cap)?;
             register(&mut uni);
             let r = uni.dataize(format!("Φ.{object}").as_str());
             if let Some(dump) = subs.get_one::<PathBuf>("dump") {

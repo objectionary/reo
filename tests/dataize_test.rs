@@ -53,3 +53,37 @@ fn dumps_after_mistake() -> Result<()> {
     assert!(dump.exists());
     Ok(())
 }
+
+#[test]
+fn dataizes_with_fixed_capacity() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one("F c0 foo\nF c1\nΔ c1 2A\nP c0 foo c1", first.clone())?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--capacity=16")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .success()
+        .stdout("2A\n");
+    Ok(())
+}
+
+#[test]
+fn fails_with_too_small_capacity() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one("F c0 foo\nF c1\nΔ c1 2A\nP c0 foo c1", first.clone())?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--capacity=2")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("too small"));
+    Ok(())
+}
