@@ -37,7 +37,7 @@ pub mod org;
 mod scripts;
 mod universe;
 
-pub use graph::{deploy, merge, validate, Graph, EDGES};
+pub use graph::{cell_size, deploy, merge, validate, Graph, EDGES};
 
 use anyhow::Result;
 use std::collections::HashMap;

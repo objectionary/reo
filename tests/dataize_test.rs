@@ -101,6 +101,9 @@ fn prints_info_messages_when_verbose() -> Result<()> {
         .arg("foo")
         .assert()
         .success()
-        .stdout(predicates::str::contains("Dataization result, in"));
+        .stdout(predicates::str::contains("Dataization result, in"))
+        .stdout(predicates::str::contains(" B (2 cells) in "))
+        .stdout(predicates::str::contains(" edges each) for the graph ("))
+        .stdout(predicates::str::contains("B in memory)"));
     Ok(())
 }

@@ -3,9 +3,10 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use log::debug;
-use sodg::{Kind, Label, Script, Sodg};
+use sodg::{Hex, Kind, Label, Script, Sodg};
 use std::cmp;
 use std::collections::{HashMap, HashSet};
+use std::mem::{size_of, MaybeUninit};
 
 /// The maximum number of edges a single cell of the [`Graph`] may have.
 ///
@@ -16,6 +17,36 @@ pub const EDGES: usize = 256;
 
 /// The graph of objects, which [`crate::Universe`] evaluates.
 pub type Graph = Sodg<EDGES>;
+
+/// The number of bytes a single cell of a [`Graph`] takes in memory,
+/// whether it is used or not.
+///
+/// The type of a cell is private in sodg, so its layout is mirrored
+/// here: the kind, the attributes, the Δ- and λ-assets, and the room
+/// for all [`EDGES`] edges, which takes almost all of it, inside the
+/// `Option` that the graph keeps for every cell.
+///
+/// ```
+/// assert!(reo::cell_size() > reo::EDGES * 48);
+/// ```
+#[must_use]
+pub const fn cell_size() -> usize {
+    #[allow(dead_code)]
+    struct Edges {
+        len: usize,
+        pairs: [MaybeUninit<(Label, usize)>; EDGES],
+    }
+    #[allow(dead_code)]
+    struct Cell {
+        made: bool,
+        kind: Kind,
+        attrs: Vec<Label>,
+        data: Option<Hex>,
+        lambda: Option<String>,
+        edges: Edges,
+    }
+    size_of::<Option<Cell>>()
+}
 
 /// The smallest capacity of a [`Graph`] made here.
 const MIN_CAPACITY: usize = 16;

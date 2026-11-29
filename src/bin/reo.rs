@@ -12,7 +12,7 @@ use colored::Colorize;
 use itertools::Itertools;
 use log::{debug, info, LevelFilter};
 use reo::org::eolang::register;
-use reo::{Graph, Universe};
+use reo::{cell_size, Graph, Universe, EDGES};
 use simple_logger::SimpleLogger;
 use sodg::{Kind, Label};
 use std::collections::HashSet;
@@ -340,15 +340,19 @@ pub fn main() -> Result<()> {
             info!("Deserializing the binary file '{}'", bin.display());
             let g = Graph::load(bin.as_path())?;
             info!(
-                "Deserialized {} bytes in {:?}",
-                fs::metadata(bin)?.len(),
+                "Deserialized {} ({} cells) in {:?}",
+                in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX)),
+                g.len(),
                 start.elapsed()
             );
             info!("Dataizing the '{object}' object...");
             let cap = *subs
                 .get_one::<usize>("capacity")
                 .context("The capacity is required")?;
-            info!("Allocating {cap} cells for the graph");
+            info!(
+                "Allocating {cap} cells ({EDGES} edges each) for the graph ({} in memory)",
+                in_bytes(cap.saturating_mul(cell_size()))
+            );
             let mut uni = Universe::with_capacity(g, cap)?;
             register(&mut uni);
             let begin = Instant::now();
@@ -377,8 +381,9 @@ pub fn main() -> Result<()> {
             info!("Deserializing the binary file '{}'", bin.display());
             let g = Graph::load(bin.as_path())?;
             info!(
-                "Deserialized {} bytes in {:?}",
-                fs::metadata(bin)?.len(),
+                "Deserialized {} ({} cells) in {:?}",
+                in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX)),
+                g.len(),
                 start.elapsed()
             );
             let root = root_of(&g, subs)?;
@@ -456,6 +461,31 @@ pub fn main() -> Result<()> {
 
 /// Take the ID of the root cell from the `--root` option and make
 /// sure the cell is in the graph.
+/// Print the number of bytes for a human, like `1.2 GB`.
+fn in_bytes(total: usize) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    #[allow(clippy::cast_precision_loss)]
+    let mut size = total as f64;
+    let mut unit = 0;
+    while size >= 1000.0 && unit < UNITS.len() - 1 {
+        size /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{total} {}", UNITS[0])
+    } else {
+        format!("{size:.1} {}", UNITS[unit])
+    }
+}
+
+#[test]
+fn prints_bytes_for_human() {
+    assert_eq!("0 B", in_bytes(0));
+    assert_eq!("999 B", in_bytes(999));
+    assert_eq!("1.5 KB", in_bytes(1_500));
+    assert_eq!("1.2 GB", in_bytes(1_245_000_000));
+}
+
 fn root_of(g: &Graph, subs: &ArgMatches) -> Result<usize> {
     let root = *subs
         .get_one::<u32>("root")
