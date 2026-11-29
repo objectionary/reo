@@ -12,14 +12,6 @@ use std::sync::Mutex;
 /// wait for it, instead of loading it half-built.
 static BUILDING: Mutex<()> = Mutex::new(());
 
-// @todo #285:60min Make `phino sodg` print all objects of the EO runtime.
-//  Now `make` skips 15 of 166 of them, like `directory`, `file`, and `i16`,
-//  since the dealpha goal of eo-maven-plugin leaves positional arguments
-//  in them, which `phino sodg` refuses to print. Fibonacci doesn't need
-//  them, but other programs in eo-tests/ will. When all objects are
-//  printed, the `else` branch of the .sodg rule in the Makefile, which
-//  skips them, must be removed.
-
 /// Load target/runtime.reo, building it from the .sodg files in
 /// target/eo/sodg/, which `make` prints, if it is not there yet.
 pub fn load_runtime() -> Result<Graph> {
