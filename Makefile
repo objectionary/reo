@@ -42,8 +42,9 @@ target/runtime.reo: $(BINARIES) $(REO)
 	$(REO) empty $@
 	for b in $(BINARIES); do $(REO) merge $@ $${b}; done
 
-$(REO):
+$(REO): Cargo.toml Cargo.lock $(shell find src -type f -name '*.rs')
 	cargo build
+	touch $@
 
 target/eo/sodg/%.sodg: $(XMIR)/%.xmir
 	mkdir -p $(@D)
