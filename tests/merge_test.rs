@@ -15,20 +15,20 @@ fn merges_two_graphs() -> Result<()> {
     let first = tmp.path().join("first.reo");
     compile_one(
         "
-        F c0 foo
-        F c1
-        Δ c1 d0-bf-d1-80-d0-b8-d0-b2-d0-b5-d1-82
-        P c0 foo c1
+        F η0 foo
+        F η1
+        Δ η1 d0-bf-d1-80-d0-b8-d0-b2-d0-b5-d1-82
+        P η0 foo η1
         ",
         first.clone(),
     )?;
     let second = tmp.path().join("second.reo");
     compile_one(
         "
-        F c0 bar
-        F c1
-        Δ c1 41-42-43
-        P c0 bar c1
+        F η0 bar
+        F η1
+        Δ η1 41-42-43
+        P η0 bar η1
         ",
         second.clone(),
     )?;

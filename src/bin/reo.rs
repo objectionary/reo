@@ -288,7 +288,7 @@ pub fn main() -> Result<()> {
                 .context("Path of .reo file is required")?;
             debug!("target: {}", bin.display());
             let mut g = Graph::empty(16);
-            g.formation(0, &[]);
+            g.formation(&[]);
             let size = g.save(bin)?;
             info!(
                 "Empty SODG saved to '{}' ({})",

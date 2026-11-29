@@ -7,25 +7,25 @@
 #
 # The script below is printed by `phino sodg` 0.0.169.
 
-F c0 int six foo
-F c1 v inc times φ
-F c2 ρ
-λ c2 L_inc
-P c1 inc c2
-F c3 ρ x
-λ c3 L_times
-P c1 times c3
-D c4 c1 v
-P c1 φ c4
-P c0 int c1
-D c5 c0 int
-F c6
-Δ c6 00-00-00-00-00-00-00-06
-A c7 c5 v c6
-P c0 six c7
-D c8 c0 six
-D c9 c8 times
-D c10 c0 six
-D c11 c10 inc
-A c12 c9 x c11
-P c0 foo c12
+F η0 int six foo
+F η1 v inc times φ
+F η2 ρ
+λ η2 L_inc
+P η1 inc η2
+F η3 ρ x
+λ η3 L_times
+P η1 times η3
+D η4 η1 v
+P η1 φ η4
+P η0 int η1
+D η5 η0 int
+F η6
+Δ η6 00-00-00-00-00-00-00-06
+A η7 η5 v η6
+P η0 six η7
+D η8 η0 six
+D η9 η8 times
+D η10 η0 six
+D η11 η10 inc
+A η12 η9 x η11
+P η0 foo η12

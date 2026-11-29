@@ -19,7 +19,8 @@ pub struct Stats {
     pub applications: usize,
     /// How many of them became terminations.
     pub terminations: usize,
-    /// The number of cells in the graph, now.
+    /// The largest number of cells the graph had at once, since cells
+    /// made by a dataization are dropped when it is over.
     pub used: usize,
     /// The number of cells the graph may have.
     pub capacity: usize,
@@ -29,8 +30,6 @@ pub struct Stats {
     pub applied: usize,
     /// The number of atoms called.
     pub atoms: usize,
-    /// The number of attributes memoized in closed formations.
-    pub memos: usize,
     /// The deepest recursion reached.
     pub depth: usize,
     /// The deepest recursion allowed.
@@ -44,7 +43,7 @@ impl fmt::Display for Stats {
         write!(
             f,
             "{} cells added ({} formations, {} dispatches, {} applications, {} terminations), \
-             {} of {} cells used ({}%), {} copies, {} applied, {} atom calls, {} memos, \
+             {} of {} cells used ({}%), {} copies, {} applied, {} atom calls, \
              recursion depth {} of {}",
             self.cells,
             self.formations,
@@ -57,7 +56,6 @@ impl fmt::Display for Stats {
             self.copies,
             self.applied,
             self.atoms,
-            self.memos,
             self.depth,
             self.max_depth,
         )
@@ -76,14 +74,13 @@ fn prints_stats_in_one_line() {
         copies: 3,
         applied: 1,
         atoms: 2,
-        memos: 5,
         depth: 9,
         max_depth: 256,
         ..Stats::default()
     };
     assert_eq!(
         "7 cells added (4 formations, 2 dispatches, 1 applications, 0 terminations), \
-         50 of 200 cells used (25%), 3 copies, 1 applied, 2 atom calls, 5 memos, \
+         50 of 200 cells used (25%), 3 copies, 1 applied, 2 atom calls, \
          recursion depth 9 of 256",
         s.to_string()
     );

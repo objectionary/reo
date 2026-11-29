@@ -7,7 +7,7 @@
 #
 # The script below is printed by `phino sodg` 0.0.169.
 
-F c0 foo
-F c1
-λ c1 L_absent
-P c0 foo c1
+F η0 foo
+F η1
+λ η1 L_absent
+P η0 foo η1
