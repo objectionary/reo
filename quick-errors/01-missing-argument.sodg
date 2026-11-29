@@ -7,13 +7,13 @@
 #
 # The script below is printed by `phino sodg` 0.0.169.
 
-F c0 int foo
-F c1 times
-F c2 ρ x
-λ c2 L_times
-P c1 times c2
-Δ c1 00-00-00-00-00-00-00-06
-P c0 int c1
-D c3 c0 int
-D c4 c3 times
-P c0 foo c4
+F η0 int foo
+F η1 times
+F η2 ρ x
+λ η2 L_times
+P η1 times η2
+Δ η1 00-00-00-00-00-00-00-06
+P η0 int η1
+D η3 η0 int
+D η4 η3 times
+P η0 foo η4

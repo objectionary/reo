@@ -155,7 +155,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -940,9 +940,9 @@ checksum = "e6ecd384b10a64542d77071bd64bd7b231f4ed5940fba55e98c3de13824cf3d7"
 
 [[package]]
 name = "sodg"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bcf602f1be3e709a687ddca10eab195aa3568c8f55c151852a8c13a915044797"
+checksum = "bbf78ae73b78c475af5fdad9934c2bdb953190b8b1d5dd3529f995fb4e890778"
 dependencies = [
  "anyhow",
  "bincode",

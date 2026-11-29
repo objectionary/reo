@@ -7,9 +7,9 @@
 #
 # The script below is printed by `phino sodg` 0.0.169.
 
-F c0 bar foo
-F c1
-Δ c1 00-00-00-00-00-00-00-2A
-P c0 bar c1
-D c2 c0 bar
-P c0 foo c2
+F η0 bar foo
+F η1
+Δ η1 00-00-00-00-00-00-00-2A
+P η0 bar η1
+D η2 η0 bar
+P η0 foo η2

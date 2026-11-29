@@ -22,8 +22,8 @@
 //! ```
 //! use reo::Universe;
 //! let g = reo::deploy(
-//!     "F c0 foo\nF c1 x φ\nD c2 c1 x\nP c1 φ c2\nF c3\n\
-//!      Δ c3 00-00-00-00-00-00-00-2A\nA c4 c1 x c3\nP c0 foo c4",
+//!     "F η0 foo\nF η1 x φ\nD η2 η1 x\nP η1 φ η2\nF η3\n\
+//!      Δ η3 00-00-00-00-00-00-00-2A\nA η4 η1 x η3\nP η0 foo η4",
 //! ).unwrap();
 //! let mut uni = Universe::from_graph(g).unwrap();
 //! assert_eq!(42, uni.dataize("Φ.foo").unwrap().to_i64().unwrap());
@@ -74,6 +74,13 @@ pub struct Universe {
     snapshots: Option<PathBuf>,
     /// The ID of the first cell made after the graph was loaded.
     first: usize,
+    /// The ID of the first cell of the innermost dataization running now.
+    ///
+    /// When the dataization is over, this cell and all cells after it
+    /// are dropped, so the cells before it must never get edges to them.
+    floor: usize,
+    /// The largest number of cells the graph had at once.
+    peak: usize,
     /// What it has done so far; the cells by kind are counted only
     /// in [`Universe::stats`].
     stats: Stats,

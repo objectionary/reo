@@ -7,16 +7,16 @@
 #
 # The script below is printed by `phino sodg` 0.0.169.
 
-F c0 a foo
-F c1 x y φ
-D c2 c1 y
-P c1 φ c2
-P c0 a c1
-D c3 c0 a
-F c4
-Δ c4 00-00-00-00-00-00-00-07
-A c5 c3 x c4
-F c6
-Δ c6 00-00-00-00-00-00-00-2A
-A c7 c5 y c6
-P c0 foo c7
+F η0 a foo
+F η1 x y φ
+D η2 η1 y
+P η1 φ η2
+P η0 a η1
+D η3 η0 a
+F η4
+Δ η4 00-00-00-00-00-00-00-07
+A η5 η3 x η4
+F η6
+Δ η6 00-00-00-00-00-00-00-2A
+A η7 η5 y η6
+P η0 foo η7

@@ -15,10 +15,10 @@ fn dataizes_simple_sodg() -> Result<()> {
     let bin = tmp.path().join("foo.reo");
     File::create(src.clone())?.write_all(
         "
-        F c0 foo
-        F c1
-        Δ c1 ff-ff
-        P c0 foo c1
+        F η0 foo
+        F η1
+        Δ η1 ff-ff
+        P η0 foo η1
         "
         .as_bytes(),
     )?;

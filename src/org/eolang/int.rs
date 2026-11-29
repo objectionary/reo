@@ -139,21 +139,21 @@ fn fails_when_div_overflows() -> Result<()> {
 fn dataizes_atom_from_phino_script() -> Result<()> {
     let g = crate::deploy(
         "
-        F c0 int foo
-        F c1 plus φ
-        F c2 ρ x
-        λ c2 L_int_plus
-        P c1 plus c2
-        P c0 int c1
-        F c3
-        Δ c3 00-00-00-00-00-00-00-28
-        P c1 φ c3
-        D c4 c0 int
-        D c5 c4 plus
-        F c6
-        Δ c6 00-00-00-00-00-00-00-02
-        A c7 c5 x c6
-        P c0 foo c7
+        F η0 int foo
+        F η1 plus φ
+        F η2 ρ x
+        λ η2 L_int_plus
+        P η1 plus η2
+        P η0 int η1
+        F η3
+        Δ η3 00-00-00-00-00-00-00-28
+        P η1 φ η3
+        D η4 η0 int
+        D η5 η4 plus
+        F η6
+        Δ η6 00-00-00-00-00-00-00-02
+        A η7 η5 x η6
+        P η0 foo η7
         ",
     )?;
     let mut uni = Universe::from_graph(g)?;

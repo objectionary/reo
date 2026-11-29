@@ -19,33 +19,33 @@ fn atom(o: &str, name: &str, voids: &str, lambda: &str) -> String {
 /// The tiny runtime with `number`, `bytes`, `string`, `true`, and
 /// `false`, and the root attribute `foo` to put the object under test to.
 fn runtime() -> String {
-    let mut txt = String::from("F c0 number bytes string true false dataized foo\n");
-    txt.push_str("F n φ plus times div gt\nP c0 number n\n");
+    let mut txt = String::from("F η0 number bytes string true false dataized foo\n");
+    txt.push_str("F ηn φ plus times div gt\nP η0 number ηn\n");
     for (a, l) in [
         ("plus", "plus"),
         ("times", "times"),
         ("div", "div"),
         ("gt", "gt"),
     ] {
-        txt.push_str(&atom("n", a, "v🌵b", &format!("L_number_{l}")));
+        txt.push_str(&atom("ηn", a, "v🌵b", &format!("L_number_{l}")));
     }
-    txt.push_str("F b φ and or not concat eq left right size slice as-bytes\nP c0 bytes b\n");
+    txt.push_str("F ηb φ and or not concat eq left right size slice as-bytes\nP η0 bytes ηb\n");
     for a in ["and", "or", "concat", "eq", "left", "right"] {
-        txt.push_str(&atom("b", a, "v🌵b", &format!("L_bytes_{a}")));
+        txt.push_str(&atom("ηb", a, "v🌵b", &format!("L_bytes_{a}")));
     }
     for a in ["not", "size"] {
-        txt.push_str(&atom("b", a, "", &format!("L_bytes_{a}")));
+        txt.push_str(&atom("ηb", a, "", &format!("L_bytes_{a}")));
     }
     txt.push_str(&atom(
-        "b",
+        "ηb",
         "slice",
         "v🌵start v🌵len v🌵cant-slice",
         "L_bytes_slice",
     ));
-    txt.push_str("F bas ρ φ\nD bas_r bas ρ\nP bas φ bas_r\nP b as-bytes bas\n");
-    txt.push_str("F s φ\nP c0 string s\n");
-    txt.push_str("F t\nΔ t 01\nP c0 true t\nF f\nΔ f 00\nP c0 false f\n");
-    txt.push_str("F d v🌵target\nλ d L_dataized\nP c0 dataized d\n");
+    txt.push_str("F ηbas ρ φ\nD ηbas_r ηbas ρ\nP ηbas φ ηbas_r\nP ηb as-bytes ηbas\n");
+    txt.push_str("F ηs φ\nP η0 string ηs\n");
+    txt.push_str("F ηt\nΔ ηt 01\nP η0 true ηt\nF ηf\nΔ ηf 00\nP η0 false ηf\n");
+    txt.push_str("F ηd v🌵target\nλ ηd L_dataized\nP η0 dataized ηd\n");
     txt
 }
 

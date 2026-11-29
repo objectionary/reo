@@ -7,20 +7,20 @@
 #
 # The script below is printed by `phino sodg` 0.0.169.
 
-F c0 a foo
-F c1 times f t
-F c2 ρ x
-λ c2 L_times
-P c1 times c2
-Δ c1 00-00-00-00-00-00-00-06
-F c3
-Δ c3 00-00-00-00-00-00-00-07
-P c1 f c3
-D c4 c1 times
-D c5 c1 f
-A c6 c4 x c5
-P c1 t c6
-P c0 a c1
-D c7 c0 a
-D c8 c7 t
-P c0 foo c8
+F η0 a foo
+F η1 times f t
+F η2 ρ x
+λ η2 L_times
+P η1 times η2
+Δ η1 00-00-00-00-00-00-00-06
+F η3
+Δ η3 00-00-00-00-00-00-00-07
+P η1 f η3
+D η4 η1 times
+D η5 η1 f
+A η6 η4 x η5
+P η1 t η6
+P η0 a η1
+D η7 η0 a
+D η8 η7 t
+P η0 foo η8

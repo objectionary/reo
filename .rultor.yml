@@ -10,7 +10,7 @@ install: |
   pdd --file=/dev/null
   sudo apt-get update
   sudo apt-get install --yes --no-install-recommends openjdk-21-jdk-headless maven
-  sudo curl --fail --silent --show-error --location --retry 3 --output /usr/local/bin/phino https://s3.amazonaws.com/phino.objectionary.com/releases/ubuntu-22.04/phino-0.0.170
+  sudo curl --fail --silent --show-error --location --retry 3 --output /usr/local/bin/phino https://s3.amazonaws.com/phino.objectionary.com/releases/ubuntu-22.04/phino-0.0.171
   sudo chmod a+x /usr/local/bin/phino
   phino --version
 merge:

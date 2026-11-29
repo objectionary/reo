@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2022-2026 Yegor Bugayenko
 // SPDX-License-Identifier: MIT
 
-use crate::graph::{next_after, rebuilt, validate, PHI, PI, RHO};
+use crate::graph::{rebuilt, validate, PHI, PI, RHO};
 use crate::{Atom, Graph, Stats, Universe, EDGES};
 use anyhow::{anyhow, bail, Context, Result};
 use lazy_static::lazy_static;
@@ -40,9 +40,10 @@ impl Universe {
     /// are not supported.
     pub fn from_graph(g: Graph) -> Result<Self> {
         validate(&g)?;
-        let next = next_after(&g);
-        let cap = cmp::max(MIN_CAPACITY, next * 2);
-        Ok(Self::with_graph(rebuilt(&g, cap), cap, next))
+        let cap = cmp::max(MIN_CAPACITY, g.len() * 2);
+        let g = rebuilt(&g, cap)?;
+        let next = g.len();
+        Ok(Self::with_graph(g, cap, next))
     }
 
     /// Makes a Universe from a graph, allocating all `cap` cells
@@ -58,13 +59,13 @@ impl Universe {
     /// capacity is too small even for the cells already in the graph.
     pub fn with_capacity(g: Graph, cap: usize) -> Result<Self> {
         validate(&g)?;
-        let next = next_after(&g);
+        let next = g.len();
         if cap <= next {
             bail!(
                 "The capacity of {cap} cell(s) is too small, the graph already has {next} cell(s)"
             );
         }
-        let mut uni = Self::with_graph(rebuilt(&g, cap), cap, next);
+        let mut uni = Self::with_graph(rebuilt(&g, cap)?, cap, next);
         uni.fixed = true;
         Ok(uni)
     }
@@ -79,6 +80,8 @@ impl Universe {
             depth: 0,
             snapshots: None,
             first: next,
+            floor: 0,
+            peak: next,
             stats: Stats::default(),
         }
     }
@@ -94,6 +97,8 @@ impl Universe {
             depth: self.depth,
             snapshots: Some(p.to_path_buf()),
             first: self.first,
+            floor: self.floor,
+            peak: self.peak,
             stats: self.stats,
         }
     }
@@ -102,22 +107,13 @@ impl Universe {
     /// added to the graph, and of what kinds, how many atoms it called,
     /// and so on.
     ///
-    /// The cells are counted here, not while they are made, so that
-    /// dataization doesn't pay for it.
+    /// The cells are counted here and when they are dropped, not while
+    /// they are made, so that dataization doesn't pay for it.
     #[must_use]
     pub fn stats(&self) -> Stats {
         let mut s = self.stats;
-        s.cells = self.next - self.first;
-        for c in self.first..self.next {
-            match self.g.kind(c) {
-                Kind::Formation => s.formations += 1,
-                Kind::Dispatch(_) => s.dispatches += 1,
-                Kind::Application(_) => s.applications += 1,
-                Kind::Termination => s.terminations += 1,
-                Kind::Void => {}
-            }
-        }
-        s.used = self.next;
+        Self::count(&self.g, self.first..self.next, &mut s);
+        s.used = cmp::max(self.peak, self.next);
         s.capacity = self.cap;
         s.max_depth = MAX_DEPTH;
         s
@@ -168,9 +164,9 @@ impl Universe {
             .iter()
             .map(|a| Self::label(a))
             .collect::<Result<Vec<Label>>>()?;
-        let c = self.fresh()?;
-        self.g.formation(c, &labels);
-        Ok(c)
+        self.room()?;
+        let c = self.g.formation(&labels);
+        Ok(self.made(c))
     }
 
     /// Make a new dispatch `base.attr` (the command `D`) and return its ID.
@@ -181,9 +177,9 @@ impl Universe {
     pub fn dispatch(&mut self, base: usize, attr: &str) -> Result<usize> {
         self.ensure(base)?;
         let a = Self::label(attr)?;
-        let c = self.fresh()?;
-        self.g.dispatch(c, base, a);
-        Ok(c)
+        self.room()?;
+        let c = self.g.dispatch(base, a);
+        Ok(self.made(c))
     }
 
     /// Make a new application `proto( attr ↦ arg )` (the command `A`)
@@ -196,9 +192,9 @@ impl Universe {
         self.ensure(proto)?;
         self.ensure(arg)?;
         let a = Self::label(attr)?;
-        let c = self.fresh()?;
-        self.g.application(c, proto, a, arg);
-        Ok(c)
+        self.room()?;
+        let c = self.g.application(proto, a, arg);
+        Ok(self.made(c))
     }
 
     /// Put the cell `kid` to the attribute `attr` of the cell `c`
@@ -206,8 +202,10 @@ impl Universe {
     ///
     /// # Errors
     ///
-    /// If a cell is absent, the attribute can't be parsed, or the cell
-    /// has no room for one more edge.
+    /// If a cell is absent, the attribute can't be parsed, the cell
+    /// has no room for one more edge, or the cell `c` was made before
+    /// the dataization running now, while `kid` was made by it, see
+    /// [`Universe::dataize`].
     pub fn put(&mut self, c: usize, attr: &str, kid: usize) -> Result<()> {
         self.ensure(c)?;
         self.ensure(kid)?;
@@ -269,16 +267,28 @@ impl Universe {
     /// The object is found by [`Universe::find`], and then its data
     /// is taken: from its Δ-asset, from its atom, or from its `φ`.
     ///
+    /// All cells made by the dataization, including those made while
+    /// the object is found, are dropped when it is over, whether it
+    /// succeeds or fails, since only the data leaves it. The cells made
+    /// before it stay, and none of them may get an edge to a cell made
+    /// by it, see [`Universe::put`].
+    ///
     /// # Errors
     ///
     /// If the object can't be found or has no data.
     pub fn dataize(&mut self, loc: &str) -> Result<Hex> {
-        let c = self.find(loc)?;
-        let data = self
-            .dataized(c)
-            .with_context(|| format!("Can't dataize {loc}"))?;
+        let mark = self.next;
+        let floor = self.floor;
+        self.floor = mark;
+        let found = self.find(loc).and_then(|c| {
+            self.dataized(c)
+                .with_context(|| format!("Can't dataize {loc}"))
+        });
+        self.release(mark);
+        self.floor = floor;
+        let data = found?;
         trace!(
-            "#dataize: data found for {loc} at c{c} ({} bytes): {data}",
+            "#dataize: data found for {loc} ({} bytes): {data}",
             data.len()
         );
         Ok(data)
@@ -397,9 +407,6 @@ impl Universe {
             } else {
                 found
             };
-            if u.is_closed(o) {
-                u.memo(o, a, r);
-            }
             Ok(r)
         })
     }
@@ -481,31 +488,34 @@ impl Universe {
                 }
             }
         }
+        if let Some(c) = order.iter().find(|c| self.g.kind(**c) == Kind::Void) {
+            bail!("Can't copy c{c}, it is not an object");
+        }
         let mut map = HashMap::new();
         for c in &order {
-            let copy = self.fresh()?;
-            map.insert(*c, copy);
+            self.room()?;
+            let n = match self.g.kind(*c) {
+                Kind::Formation => {
+                    let attrs = self.g.attrs(*c).to_vec();
+                    self.g.formation(&attrs)
+                }
+                Kind::Dispatch(a) => {
+                    let base = self.edge(*c, PI)?;
+                    self.g.dispatch(base, a)
+                }
+                Kind::Application(a) => {
+                    let proto = self.edge(*c, PI)?;
+                    let arg = self.edge(*c, a)?;
+                    self.g.application(proto, a, arg)
+                }
+                Kind::Termination => self.g.termination(),
+                Kind::Void => unreachable!(),
+            };
+            map.insert(*c, self.made(n));
         }
         let to = |c: usize| *map.get(&c).unwrap_or(&c);
         for c in order {
             let n = to(c);
-            match self.g.kind(c) {
-                Kind::Formation => {
-                    let attrs = self.g.attrs(c).to_vec();
-                    self.g.formation(n, &attrs);
-                }
-                Kind::Dispatch(a) => {
-                    let base = to(self.edge(c, PI)?);
-                    self.g.dispatch(n, base, a);
-                }
-                Kind::Application(a) => {
-                    let proto = to(self.edge(c, PI)?);
-                    let arg = to(self.edge(c, a)?);
-                    self.g.application(n, proto, a, arg);
-                }
-                Kind::Termination => self.g.termination(n),
-                Kind::Void => bail!("Can't copy c{c}, it is not an object"),
-            }
             if let Some(d) = self.g.data(c) {
                 self.g.delta(n, &d);
             }
@@ -523,24 +533,41 @@ impl Universe {
         Ok(r)
     }
 
-    /// Remember that the attribute `a` of the closed formation `o` is
-    /// the formation `r`, if there is room for it.
-    fn memo(&mut self, o: usize, a: Label, r: usize) {
-        match self.g.kid(o, a) {
-            Some(k) if k == r => {}
-            Some(_) => {
-                self.g.put(o, a, r);
-                self.stats.memos += 1;
+    /// Drop the cell `mark` and all cells after it, counting them
+    /// in the stats first.
+    fn release(&mut self, mark: usize) {
+        if self.next > self.peak {
+            self.peak = self.next;
+        }
+        Self::count(&self.g, mark..self.next, &mut self.stats);
+        #[cfg(test)]
+        for c in self.g.keys().into_iter().filter(|c| *c < mark) {
+            for (a, k) in self.g.kids(c) {
+                assert!(*k < mark, "c{c}.{a} points to c{k}, dropped from c{mark}");
             }
-            None if self.g.kids(o).count() < EDGES => {
-                self.g.put(o, a, r);
-                self.stats.memos += 1;
+        }
+        self.g.shrink(mark);
+        trace!("#release: c{mark}..c{} dropped", self.next);
+        self.next = mark;
+    }
+
+    /// Count the cells in the range, by their kinds, adding them
+    /// to the stats.
+    fn count(g: &Graph, cells: std::ops::Range<usize>, s: &mut Stats) {
+        s.cells += cells.len();
+        for c in cells {
+            match g.kind(c) {
+                Kind::Formation => s.formations += 1,
+                Kind::Dispatch(_) => s.dispatches += 1,
+                Kind::Application(_) => s.applications += 1,
+                Kind::Termination => s.terminations += 1,
+                Kind::Void => {}
             }
-            None => trace!("#memo: no room in c{o} to remember {a} ↦ c{r}"),
         }
     }
 
     /// The formation `c` has a void attribute.
+    #[cfg(test)]
     fn is_closed(&self, c: usize) -> bool {
         self.g.kind(c) == Kind::Formation
             && self.g.attrs(c).iter().all(|a| self.g.kid(c, *a).is_some())
@@ -553,8 +580,15 @@ impl Universe {
             && self.g.kid(c, RHO).is_none()
     }
 
-    /// Put an edge, making sure the cell has room for it.
+    /// Put an edge, making sure the cell has room for it, and that
+    /// it won't point to a dropped cell when the dataization is over.
     fn link(&mut self, c: usize, a: Label, kid: usize) -> Result<()> {
+        if c < self.floor && kid >= self.floor {
+            bail!(
+                "The cell c{c} can't get the edge {a} to c{kid}, since c{kid} is dropped when the dataization started at c{} is over",
+                self.floor
+            );
+        }
         if self.g.kid(c, a).is_none() && self.g.kids(c).count() >= EDGES {
             bail!("The cell c{c} can't have more than {EDGES} edges, {a} doesn't fit");
         }
@@ -577,9 +611,12 @@ impl Universe {
         Ok(())
     }
 
-    /// Get the ID for a new cell, growing the graph if it is full,
-    /// unless its capacity is fixed.
-    fn fresh(&mut self) -> Result<usize> {
+    /// Make sure the graph has room for one more cell, growing it
+    /// if it is full, unless its capacity is fixed.
+    ///
+    /// The graph has no holes, since cells are dropped only from its end,
+    /// so all cells keep their IDs when it grows.
+    fn room(&mut self) -> Result<()> {
         if self.next >= self.cap {
             if self.fixed {
                 bail!(
@@ -587,13 +624,24 @@ impl Universe {
                     self.cap
                 );
             }
+            debug_assert_eq!(self.next, self.g.len(), "The graph has holes");
             self.cap *= 2;
-            self.g = rebuilt(&self.g, self.cap);
-            debug!("#fresh: the graph grew to {} cells", self.cap);
+            self.g = rebuilt(&self.g, self.cap)?;
+            debug!("#room: the graph grew to {} cells", self.cap);
         }
-        let c = self.next;
-        self.next += 1;
-        Ok(c)
+        Ok(())
+    }
+
+    /// Take into account the cell `c` just made by the graph,
+    /// which is always the one after all other cells.
+    fn made(&mut self, c: usize) -> usize {
+        debug_assert_eq!(
+            self.next, c,
+            "The graph made c{c} instead of c{}",
+            self.next
+        );
+        self.next = c + 1;
+        c
     }
 
     /// Parse the label of an attribute.
@@ -832,20 +880,20 @@ fn abstracts(uni: &Universe) -> Vec<(usize, State)> {
 
 #[cfg(test)]
 const EXAMPLE: &str = "
-    F c0 int foo
-    F c1 x inc φ
-    F c2 ρ
-    λ c2 L_inc
-    P c1 inc c2
-    D c3 c1 x
-    P c1 φ c3
-    P c0 int c1
-    D c4 c0 int
-    F c5
-    Δ c5 00-00-00-00-00-00-00-29
-    A c6 c4 x c5
-    D c7 c6 inc
-    P c0 foo c7
+    F η0 int foo
+    F η1 x inc φ
+    F η2 ρ
+    λ η2 L_inc
+    P η1 inc η2
+    D η3 η1 x
+    P η1 φ η3
+    P η0 int η1
+    D η4 η0 int
+    F η5
+    Δ η5 00-00-00-00-00-00-00-29
+    A η6 η4 x η5
+    D η7 η6 inc
+    P η0 foo η7
 ";
 
 #[test]
@@ -854,7 +902,8 @@ fn dataizes_example_from_issue() -> Result<()> {
     uni.register("L_inc", inc);
     let before = uni.g.len();
     assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
-    assert_eq!(before + 4, uni.g.len(), "{:?}", uni.g);
+    assert_eq!(before, uni.g.len(), "{:?}", uni.g);
+    assert!(uni.stats().used > before, "{}", uni.stats());
     Ok(())
 }
 
@@ -862,26 +911,26 @@ fn dataizes_example_from_issue() -> Result<()> {
 fn shares_nested_formation_between_copies() -> Result<()> {
     let mut uni = Universe::from_graph(deploy(
         "
-        F c0 int foo bar
-        F c1 x inc φ
-        F c2 ρ
-        λ c2 L_inc
-        P c1 inc c2
-        D c3 c1 x
-        P c1 φ c3
-        P c0 int c1
-        D c4 c0 int
-        F c5
-        Δ c5 00-00-00-00-00-00-00-29
-        A c6 c4 x c5
-        D c7 c6 inc
-        P c0 foo c7
-        D c8 c0 int
-        F c9
-        Δ c9 00-00-00-00-00-00-00-09
-        A c10 c8 x c9
-        D c11 c10 inc
-        P c0 bar c11
+        F η0 int foo bar
+        F η1 x inc φ
+        F η2 ρ
+        λ η2 L_inc
+        P η1 inc η2
+        D η3 η1 x
+        P η1 φ η3
+        P η0 int η1
+        D η4 η0 int
+        F η5
+        Δ η5 00-00-00-00-00-00-00-29
+        A η6 η4 x η5
+        D η7 η6 inc
+        P η0 foo η7
+        D η8 η0 int
+        F η9
+        Δ η9 00-00-00-00-00-00-00-09
+        A η10 η8 x η9
+        D η11 η10 inc
+        P η0 bar η11
         ",
     )?)?;
     uni.register("L_inc", inc);
@@ -907,27 +956,63 @@ fn keeps_nested_formation_out_of_copy() -> Result<()> {
 fn dataizes_example_twice() -> Result<()> {
     let mut uni = Universe::from_graph(deploy(EXAMPLE)?)?;
     uni.register("L_inc", inc);
-    assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
     let before = uni.g.len();
     assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
-    assert_eq!(before + 1, uni.g.len(), "{:?}", uni.g);
+    assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
+    assert_eq!(before, uni.g.len(), "{:?}", uni.g);
+    Ok(())
+}
+
+#[test]
+fn drops_cells_of_failed_dataization() -> Result<()> {
+    let mut uni = Universe::from_graph(deploy(TERMINATION)?)?;
+    let before = uni.g.len();
+    assert!(uni.dataize("Φ.bar").is_err());
+    assert_eq!(before, uni.g.len(), "{:?}", uni.g);
+    Ok(())
+}
+
+#[test]
+fn counts_dropped_cells() -> Result<()> {
+    let mut uni = Universe::from_graph(deploy(EXAMPLE)?)?;
+    uni.register("L_inc", inc);
+    uni.dataize("Φ.foo")?;
+    let once = uni.stats();
+    uni.dataize("Φ.foo")?;
+    let twice = uni.stats();
+    assert!(once.cells > 0, "{once}");
+    assert_eq!(2 * once.cells, twice.cells, "{twice}");
+    assert_eq!(2 * once.formations, twice.formations, "{twice}");
+    assert_eq!(once.used, twice.used, "{twice}");
+    Ok(())
+}
+
+#[test]
+fn refuses_edge_into_running_dataization() -> Result<()> {
+    let mut uni = Universe::empty();
+    let old = uni.formation(&["x"])?;
+    uni.floor = uni.next;
+    let young = uni.formation(&["y"])?;
+    uni.put(young, "y", old)?;
+    let err = uni.put(old, "x", young).unwrap_err();
+    assert!(err.to_string().contains("is dropped"), "{err}");
     Ok(())
 }
 
 #[cfg(test)]
 const TERMINATION: &str = "
-    F c0 foo bar
-    F c1 x err φ
-    T c2
-    P c1 err c2
-    D c3 c1 x
-    P c1 φ c3
-    F c4
-    Δ c4 00-00-00-00-00-00-00-2A
-    A c5 c1 x c4
-    P c0 foo c5
-    T c6
-    P c0 bar c6
+    F η0 foo bar
+    F η1 x err φ
+    T η2
+    P η1 err η2
+    D η3 η1 x
+    P η1 φ η3
+    F η4
+    Δ η4 00-00-00-00-00-00-00-2A
+    A η5 η1 x η4
+    P η0 foo η5
+    T η6
+    P η0 bar η6
 ";
 
 #[test]
@@ -1013,7 +1098,7 @@ fn dataizes_with_fixed_capacity() -> Result<()> {
 
 #[test]
 fn fails_when_fixed_capacity_is_exhausted() -> Result<()> {
-    let mut uni = Universe::with_capacity(deploy("F c0 foo")?, 4)?;
+    let mut uni = Universe::with_capacity(deploy("F η0 foo")?, 4)?;
     for _ in 0..3 {
         uni.formation(&[])?;
     }
@@ -1085,12 +1170,12 @@ fn fails_in_empty_universe() {
 fn fails_on_phi_cycle() -> Result<()> {
     let g = deploy(
         "
-        F c0 foo
-        F c1 φ
-        F c2 φ
-        P c1 φ c2
-        P c2 φ c1
-        P c0 foo c1
+        F η0 foo
+        F η1 φ
+        F η2 φ
+        P η1 φ η2
+        P η2 φ η1
+        P η0 foo η1
         ",
     )?;
     let mut uni = Universe::from_graph(g)?;

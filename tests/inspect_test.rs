@@ -14,10 +14,10 @@ fn inspects_one_binary() -> Result<()> {
     let first = tmp.path().join("first.reo");
     compile_one(
         "
-        F c0 foo
-        F c1
-        Δ c1 d0-bf-d1-80-d0-b8-d0-b2-d0-b5-d1-82
-        P c0 foo c1
+        F η0 foo
+        F η1
+        Δ η1 d0-bf-d1-80-d0-b8-d0-b2-d0-b5-d1-82
+        P η0 foo η1
         ",
         first.clone(),
     )?;
@@ -45,8 +45,8 @@ fn ignores_unknown_ids_when_reporting_missed_vertices() -> Result<()> {
     let first = tmp.path().join("first.reo");
     compile_one(
         "
-        F c0
-        F c1
+        F η0
+        F η1
         ",
         first.clone(),
     )?;
@@ -69,11 +69,11 @@ fn prints_kinds_of_cells() -> Result<()> {
     let first = tmp.path().join("first.reo");
     compile_one(
         "
-        F c0 foo
-        D c1 c0 bar
-        F c2
-        A c3 c1 x c2
-        P c0 foo c3
+        F η0 foo
+        D η1 η0 bar
+        F η2
+        A η3 η1 x η2
+        P η0 foo η3
         ",
         first.clone(),
     )?;
@@ -96,7 +96,7 @@ fn prints_kinds_of_cells() -> Result<()> {
 fn rejects_non_numeric_root() -> Result<()> {
     let tmp = TempDir::new()?;
     let first = tmp.path().join("first.reo");
-    compile_one("F c0", first.clone())?;
+    compile_one("F η0", first.clone())?;
     assert_cmd::Command::cargo_bin("reo")
         .unwrap()
         .current_dir(tmp.path())
