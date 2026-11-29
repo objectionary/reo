@@ -364,9 +364,15 @@ impl Universe {
     /// Make a copy of the abstract formation `f` and return its ID.
     ///
     /// Every cell reachable from `f` through its kids is copied too,
-    /// except the root, closed formations, and the cells behind `ρ` edges
+    /// except the root, other formations, and the cells behind `ρ` edges
     /// of formations. Edges to the copied cells point to their copies,
     /// while other edges stay as they are.
+    ///
+    /// A nested formation reaches the objects around it only through
+    /// its `ρ`, never directly, so the copy may share it with `f`:
+    /// [`Universe::take`] copies it and binds its `ρ` to the copy of `f`
+    /// when the copy of `f` needs it. This keeps the copy small, even
+    /// when `f` has many methods, like `Φ.number`.
     fn copy(&mut self, f: usize) -> Result<usize> {
         let mut order = vec![];
         let mut seen = HashSet::new();
@@ -385,8 +391,7 @@ impl Universe {
                     continue;
                 }
                 match self.g.kind(*k) {
-                    Kind::Void => {}
-                    Kind::Formation if self.is_closed(*k) => {}
+                    Kind::Void | Kind::Formation => {}
                     _ => todo.push(*k),
                 }
             }
@@ -747,7 +752,52 @@ fn dataizes_example_from_issue() -> Result<()> {
     uni.register("L_inc", inc);
     let before = uni.g.len();
     assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
-    assert_eq!(before + 5, uni.g.len(), "{:?}", uni.g);
+    assert_eq!(before + 4, uni.g.len(), "{:?}", uni.g);
+    Ok(())
+}
+
+#[test]
+fn shares_nested_formation_between_copies() -> Result<()> {
+    let mut uni = Universe::from_graph(deploy(
+        "
+        F c0 int foo bar
+        F c1 x inc φ
+        F c2 ρ
+        λ c2 L_inc
+        P c1 inc c2
+        D c3 c1 x
+        P c1 φ c3
+        P c0 int c1
+        D c4 c0 int
+        F c5
+        Δ c5 00-00-00-00-00-00-00-29
+        A c6 c4 x c5
+        D c7 c6 inc
+        P c0 foo c7
+        D c8 c0 int
+        F c9
+        Δ c9 00-00-00-00-00-00-00-09
+        A c10 c8 x c9
+        D c11 c10 inc
+        P c0 bar c11
+        ",
+    )?)?;
+    uni.register("L_inc", inc);
+    assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
+    assert_eq!(10, uni.dataize("Φ.bar")?.to_i64()?);
+    assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
+    Ok(())
+}
+
+#[test]
+fn keeps_nested_formation_out_of_copy() -> Result<()> {
+    let mut uni = Universe::empty();
+    let int = uni.formation(&["x", "inc"])?;
+    let method = uni.formation(&["ρ", "y"])?;
+    uni.put(int, "inc", method)?;
+    let copy = uni.copy(int)?;
+    assert_ne!(int, copy);
+    assert_eq!(Some(method), uni.g.kid(copy, Label::from_str("inc")?));
     Ok(())
 }
 
