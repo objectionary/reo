@@ -102,8 +102,34 @@ fn prints_info_messages_when_verbose() -> Result<()> {
         .assert()
         .success()
         .stdout(predicates::str::contains("Dataization result, in"))
+        .stdout(predicates::str::contains(
+            "Dataization stats: 0 cells added",
+        ))
+        .stdout(predicates::str::contains(" atoms in REO"))
         .stdout(predicates::str::contains(" B (2 cells) in "))
         .stdout(predicates::str::contains(" edges each) for the graph ("))
         .stdout(predicates::str::contains("B in memory)"));
+    Ok(())
+}
+
+#[test]
+fn prints_stats_when_graph_is_full() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one(
+        "F c0 foo\nF c1 x φ\nD c4 c1 x\nP c1 φ c4\nF c2\nΔ c2 2A\nA c3 c1 x c2\nP c0 foo c3",
+        first.clone(),
+    )?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--verbose")
+        .arg("--capacity=6")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("The graph is full"))
+        .stdout(predicates::str::contains("6 of 6 cells used (100%)"));
     Ok(())
 }

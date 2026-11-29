@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::graph::{next_after, rebuilt, validate, PHI, PI, RHO};
-use crate::{Atom, Graph, Universe, EDGES};
+use crate::{Atom, Graph, Stats, Universe, EDGES};
 use anyhow::{anyhow, bail, Context, Result};
 use lazy_static::lazy_static;
 use log::{debug, trace};
@@ -78,6 +78,8 @@ impl Universe {
             atoms: HashMap::new(),
             depth: 0,
             snapshots: None,
+            first: next,
+            stats: Stats::default(),
         }
     }
 
@@ -91,7 +93,40 @@ impl Universe {
             atoms: self.atoms.clone(),
             depth: self.depth,
             snapshots: Some(p.to_path_buf()),
+            first: self.first,
+            stats: self.stats,
         }
+    }
+
+    /// Tell what it has done since it was made: how many cells it
+    /// added to the graph, and of what kinds, how many atoms it called,
+    /// and so on.
+    ///
+    /// The cells are counted here, not while they are made, so that
+    /// dataization doesn't pay for it.
+    #[must_use]
+    pub fn stats(&self) -> Stats {
+        let mut s = self.stats;
+        s.cells = self.next - self.first;
+        for c in self.first..self.next {
+            match self.g.kind(c) {
+                Kind::Formation => s.formations += 1,
+                Kind::Dispatch(_) => s.dispatches += 1,
+                Kind::Application(_) => s.applications += 1,
+                Kind::Termination => s.terminations += 1,
+                Kind::Void => {}
+            }
+        }
+        s.used = self.next;
+        s.capacity = self.cap;
+        s.max_depth = MAX_DEPTH;
+        s
+    }
+
+    /// The number of atoms registered.
+    #[must_use]
+    pub fn atoms(&self) -> usize {
+        self.atoms.len()
     }
 
     /// Registers a new atom, by the name of the λ-asset, like `L_inc`.
@@ -309,6 +344,7 @@ impl Universe {
         }
         let copy = self.copy(proto)?;
         self.link(copy, a, arg)?;
+        self.stats.applied += 1;
         trace!("#apply: c{c} is c{proto} copied to c{copy} with {a} ↦ c{arg}");
         Ok(copy)
     }
@@ -380,6 +416,7 @@ impl Universe {
             )
         })?;
         trace!("#call: calling {name} for c{o}...");
+        self.stats.atoms += 1;
         let r = atom(self, o).with_context(|| format!("The atom {name} of c{o} failed"))?;
         self.ensure(r)
             .with_context(|| format!("The atom {name} of c{o} returned a wrong cell"))?;
@@ -459,6 +496,7 @@ impl Universe {
             }
         }
         let r = to(f);
+        self.stats.copies += 1;
         trace!("#copy: c{f} copied to c{r}, with {} cell(s)", map.len());
         Ok(r)
     }
@@ -468,8 +506,14 @@ impl Universe {
     fn memo(&mut self, o: usize, a: Label, r: usize) {
         match self.g.kid(o, a) {
             Some(k) if k == r => {}
-            Some(_) => self.g.put(o, a, r),
-            None if self.g.kids(o).count() < EDGES => self.g.put(o, a, r),
+            Some(_) => {
+                self.g.put(o, a, r);
+                self.stats.memos += 1;
+            }
+            None if self.g.kids(o).count() < EDGES => {
+                self.g.put(o, a, r);
+                self.stats.memos += 1;
+            }
             None => trace!("#memo: no room in c{o} to remember {a} ↦ c{r}"),
         }
     }
@@ -547,6 +591,9 @@ impl Universe {
         }
         self.snapshot(&msg)?;
         self.depth += 1;
+        if self.depth > self.stats.depth {
+            self.stats.depth = self.depth;
+        }
         let r = f(self);
         self.depth -= 1;
         self.snapshot(&format!("{msg}: done"))?;
@@ -905,6 +952,29 @@ fn grows_the_graph() -> Result<()> {
     uni.put(root, "foo", prev)?;
     assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
     assert!(uni.cap > 100);
+    Ok(())
+}
+
+#[test]
+fn counts_what_it_does() -> Result<()> {
+    let mut uni = Universe::with_capacity(deploy(EXAMPLE)?, 64)?;
+    assert_eq!(0, uni.atoms());
+    uni.register("L_inc", inc);
+    assert_eq!(1, uni.atoms());
+    assert_eq!(Stats::default().atoms, uni.stats().atoms);
+    assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
+    let s = uni.stats();
+    assert_eq!(1, s.atoms);
+    assert!(s.applied >= 1, "{s}");
+    assert!(s.copies >= s.applied, "{s}");
+    assert_eq!(
+        s.cells,
+        s.formations + s.dispatches + s.applications + s.terminations,
+        "{s}"
+    );
+    assert!(s.cells > 0, "{s}");
+    assert_eq!(64, s.capacity);
+    assert!(s.depth > 0 && s.depth <= s.max_depth, "{s}");
     Ok(())
 }
 

@@ -360,9 +360,11 @@ pub fn main() -> Result<()> {
             );
             let mut uni = Universe::with_capacity(g, cap)?;
             register(&mut uni);
+            info!("There are {} atoms in REO", uni.atoms());
             let begin = Instant::now();
             let r = uni.dataize(format!("Φ.{object}").as_str());
             let spent = begin.elapsed();
+            info!("Dataization stats: {}", uni.stats());
             if let Some(dump) = subs.get_one::<PathBuf>("dump") {
                 debug!("dump: {}", dump.display());
                 let size = uni.dump(dump)?;
