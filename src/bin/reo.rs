@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use std::{fs, io};
 
 #[derive(Copy, Clone, Debug)]
@@ -340,10 +340,10 @@ pub fn main() -> Result<()> {
             info!("Deserializing the binary file '{}'", bin.display());
             let g = Graph::load(bin.as_path())?;
             info!(
-                "Deserialized {} ({} cells) in {:?}",
+                "Deserialized {} ({} cells) in {}",
                 in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX)),
                 g.len(),
-                start.elapsed()
+                in_time(start.elapsed())
             );
             info!("Dataizing the '{object}' object...");
             let cap = *subs
@@ -365,8 +365,9 @@ pub fn main() -> Result<()> {
             }
             let ret = r?.print();
             info!(
-                "Dataization result, in {spent:?} ({:?} since start) is: {ret}",
-                start.elapsed()
+                "Dataization result, in {} ({} since start) is: {ret}",
+                in_time(spent),
+                in_time(start.elapsed())
             );
             println!("{ret}");
         }
@@ -381,10 +382,10 @@ pub fn main() -> Result<()> {
             info!("Deserializing the binary file '{}'", bin.display());
             let g = Graph::load(bin.as_path())?;
             info!(
-                "Deserialized {} ({} cells) in {:?}",
+                "Deserialized {} ({} cells) in {}",
                 in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX)),
                 g.len(),
-                start.elapsed()
+                in_time(start.elapsed())
             );
             let root = root_of(&g, subs)?;
             let ignore: HashSet<usize> = ignored(subs).into_iter().collect();
@@ -398,9 +399,9 @@ pub fn main() -> Result<()> {
             };
             out.write_all(content.as_bytes())?;
             info!(
-                "DOT graph saved, {} bytes in {:?}",
+                "DOT graph saved, {} bytes in {}",
                 content.len(),
-                start.elapsed()
+                in_time(start.elapsed())
             );
         }
         Some(("inspect", subs)) => {
@@ -461,6 +462,32 @@ pub fn main() -> Result<()> {
 
 /// Take the ID of the root cell from the `--root` option and make
 /// sure the cell is in the graph.
+/// Print the duration for a human, in whole units, like `433ms` or `32s`.
+fn in_time(d: Duration) -> String {
+    let secs = d.as_secs();
+    if secs >= 3600 {
+        format!("{}h {}m", secs / 3600, secs % 3600 / 60)
+    } else if secs >= 60 {
+        format!("{}m {}s", secs / 60, secs % 60)
+    } else if secs >= 1 {
+        format!("{secs}s")
+    } else if d.as_millis() >= 1 {
+        format!("{}ms", d.as_millis())
+    } else {
+        format!("{}µs", d.as_micros())
+    }
+}
+
+#[test]
+fn prints_time_for_human() {
+    assert_eq!("0µs", in_time(Duration::ZERO));
+    assert_eq!("999µs", in_time(Duration::from_micros(999)));
+    assert_eq!("433ms", in_time(Duration::from_micros(433_900)));
+    assert_eq!("32s", in_time(Duration::from_millis(32_700)));
+    assert_eq!("2m 5s", in_time(Duration::from_secs(125)));
+    assert_eq!("1h 1m", in_time(Duration::from_secs(3_670)));
+}
+
 /// Print the number of bytes for a human, like `1.2 GB`.
 fn in_bytes(total: usize) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
