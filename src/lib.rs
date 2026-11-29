@@ -59,6 +59,9 @@ pub struct Universe {
     g: Graph,
     /// The capacity of the graph.
     cap: usize,
+    /// The capacity was given at the start and the graph never grows,
+    /// so a new cell fails when all of them are taken.
+    fixed: bool,
     /// The ID of the next cell to make.
     next: usize,
     /// All known atoms.

@@ -45,10 +45,35 @@ impl Universe {
         Ok(Self::with_graph(rebuilt(&g, cap), cap, next))
     }
 
+    /// Makes a Universe from a graph, allocating all `cap` cells
+    /// of it at once.
+    ///
+    /// The graph never grows after that: the cells it doesn't use yet
+    /// are filled one by one, and when all of them are taken, making
+    /// one more cell fails, instead of reallocating the graph.
+    ///
+    /// # Errors
+    ///
+    /// If the graph uses positional attributes, like `α0`, or the
+    /// capacity is too small even for the cells already in the graph.
+    pub fn with_capacity(g: Graph, cap: usize) -> Result<Self> {
+        validate(&g)?;
+        let next = next_after(&g);
+        if cap <= next {
+            bail!(
+                "The capacity of {cap} cell(s) is too small, the graph already has {next} cell(s)"
+            );
+        }
+        let mut uni = Self::with_graph(rebuilt(&g, cap), cap, next);
+        uni.fixed = true;
+        Ok(uni)
+    }
+
     fn with_graph(g: Graph, cap: usize, next: usize) -> Self {
         Universe {
             g,
             cap,
+            fixed: false,
             next,
             atoms: HashMap::new(),
             depth: 0,
@@ -61,6 +86,7 @@ impl Universe {
         Universe {
             g: self.g.clone(),
             cap: self.cap,
+            fixed: self.fixed,
             next: self.next,
             atoms: self.atoms.clone(),
             depth: self.depth,
@@ -85,7 +111,7 @@ impl Universe {
             .iter()
             .map(|a| Self::label(a))
             .collect::<Result<Vec<Label>>>()?;
-        let c = self.fresh();
+        let c = self.fresh()?;
         self.g.formation(c, &labels);
         Ok(c)
     }
@@ -98,7 +124,7 @@ impl Universe {
     pub fn dispatch(&mut self, base: usize, attr: &str) -> Result<usize> {
         self.ensure(base)?;
         let a = Self::label(attr)?;
-        let c = self.fresh();
+        let c = self.fresh()?;
         self.g.dispatch(c, base, a);
         Ok(c)
     }
@@ -113,7 +139,7 @@ impl Universe {
         self.ensure(proto)?;
         self.ensure(arg)?;
         let a = Self::label(attr)?;
-        let c = self.fresh();
+        let c = self.fresh()?;
         self.g.application(c, proto, a, arg);
         Ok(c)
     }
@@ -398,7 +424,7 @@ impl Universe {
         }
         let mut map = HashMap::new();
         for c in &order {
-            let copy = self.fresh();
+            let copy = self.fresh()?;
             map.insert(*c, copy);
         }
         let to = |c: usize| *map.get(&c).unwrap_or(&c);
@@ -485,16 +511,23 @@ impl Universe {
         Ok(())
     }
 
-    /// Get the ID for a new cell, growing the graph if it is full.
-    fn fresh(&mut self) -> usize {
+    /// Get the ID for a new cell, growing the graph if it is full,
+    /// unless its capacity is fixed.
+    fn fresh(&mut self) -> Result<usize> {
         if self.next >= self.cap {
+            if self.fixed {
+                bail!(
+                    "The graph is full, all its {} cells are taken, give it a larger capacity",
+                    self.cap
+                );
+            }
             self.cap *= 2;
             self.g = rebuilt(&self.g, self.cap);
             debug!("#fresh: the graph grew to {} cells", self.cap);
         }
         let c = self.next;
         self.next += 1;
-        c
+        Ok(c)
     }
 
     /// Parse the label of an attribute.
@@ -872,6 +905,33 @@ fn grows_the_graph() -> Result<()> {
     uni.put(root, "foo", prev)?;
     assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
     assert!(uni.cap > 100);
+    Ok(())
+}
+
+#[test]
+fn dataizes_with_fixed_capacity() -> Result<()> {
+    let mut uni = Universe::with_capacity(deploy(EXAMPLE)?, 64)?;
+    uni.register("L_inc", inc);
+    assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
+    assert_eq!(64, uni.cap);
+    Ok(())
+}
+
+#[test]
+fn fails_when_fixed_capacity_is_exhausted() -> Result<()> {
+    let mut uni = Universe::with_capacity(deploy("F c0 foo")?, 4)?;
+    for _ in 0..3 {
+        uni.formation(&[])?;
+    }
+    let err = uni.formation(&[]).unwrap_err().to_string();
+    assert!(err.contains("The graph is full"), "{err}");
+    assert_eq!(4, uni.cap);
+    Ok(())
+}
+
+#[test]
+fn rejects_too_small_capacity() -> Result<()> {
+    assert!(Universe::with_capacity(deploy(EXAMPLE)?, 8).is_err());
     Ok(())
 }
 
