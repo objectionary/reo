@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2022-2026 Yegor Bugayenko
 // SPDX-License-Identifier: MIT
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use glob::glob;
 use log::debug;
 use reo::Graph;
@@ -31,11 +31,13 @@ pub fn load_runtime() -> Result<Graph> {
 fn build_runtime(pack: &Path) -> Result<()> {
     let sources = Path::new("target/eo/sodg");
     let target = Path::new("target/eo/reo");
+    let mut total = 0;
     for f in glob(format!("{}/**/*.sodg", sources.display()).as_str())? {
         let src = f?;
         if src.is_dir() {
             continue;
         }
+        total += 1;
         let rel = src.as_path().strip_prefix(sources)?.with_extension("reo");
         let bin = target.join(rel);
         let parent = bin
@@ -49,6 +51,12 @@ fn build_runtime(pack: &Path) -> Result<()> {
             .assert()
             .success();
         debug!("compiled {}", bin.display());
+    }
+    if total == 0 {
+        bail!(
+            "There are no .sodg files in {}, run `make` first",
+            sources.display()
+        );
     }
     let tmp = pack.with_extension("reo.tmp");
     assert_cmd::Command::cargo_bin("reo")?
