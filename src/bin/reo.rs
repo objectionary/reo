@@ -10,7 +10,7 @@ use clap::ErrorKind::EmptyValue;
 use clap::{crate_version, value_parser, AppSettings, Arg, ArgAction, ArgMatches, Command};
 use colored::Colorize;
 use itertools::Itertools;
-use log::{debug, info, LevelFilter};
+use log::{debug, info, trace, LevelFilter};
 use reo::org::eolang::register;
 use reo::{cell_size, Graph, Universe, EDGES};
 use simple_logger::SimpleLogger;
@@ -366,10 +366,10 @@ pub fn main() -> Result<()> {
                 info!("The graph refers to {used} atoms, all of them are in REO");
             } else {
                 info!(
-                    "The graph refers to {used} atoms, {} of them are not in REO: {}",
-                    unknown.len(),
-                    unknown.join(", ")
+                    "The graph refers to {used} atoms, {} of them are not in REO",
+                    unknown.len()
                 );
+                trace!("The atoms not in REO: {}", unknown.join(", "));
             }
             let begin = Instant::now();
             let r = uni.dataize(format!("Φ.{object}").as_str());

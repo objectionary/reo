@@ -5,6 +5,7 @@ mod common;
 
 use crate::common::compiler::compile_one;
 use anyhow::Result;
+use predicates::boolean::PredicateBooleanExt;
 use tempfile::TempDir;
 
 #[test]
@@ -151,7 +152,28 @@ fn prints_unknown_atoms_when_verbose() -> Result<()> {
         .assert()
         .success()
         .stdout(predicates::str::contains(
-            "The graph refers to 1 atoms, 1 of them are not in REO: L_nowhere",
-        ));
+            "The graph refers to 1 atoms, 1 of them are not in REO\n",
+        ))
+        .stdout(predicates::str::contains("L_nowhere").not());
+    Ok(())
+}
+
+#[test]
+fn prints_names_of_unknown_atoms_when_tracing() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one(
+        "F c0 foo bar\nF c1\nΔ c1 2A\nP c0 foo c1\nF c2\nλ c2 L_nowhere\nP c0 bar c2",
+        first.clone(),
+    )?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--trace")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("The atoms not in REO: L_nowhere"));
     Ok(())
 }
