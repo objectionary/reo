@@ -12,14 +12,14 @@ use colored::Colorize;
 use itertools::Itertools;
 use log::{debug, info, LevelFilter};
 use reo::org::eolang::register;
-use reo::{Graph, Universe};
+use reo::{cell_size, Graph, Universe, EDGES};
 use simple_logger::SimpleLogger;
 use sodg::{Kind, Label};
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use std::{fs, io};
 
 #[derive(Copy, Clone, Debug)]
@@ -280,7 +280,7 @@ pub fn main() -> Result<()> {
                 .with_context(|| format!("Failed to compile '{}'", src.display()))?;
             info!("Deployed {} cells from '{}'", g.len(), src.display());
             let size = g.save(bin)?;
-            info!("The SODG saved to '{}' ({size} bytes)", bin.display());
+            info!("The SODG saved to '{}' ({})", bin.display(), in_bytes(size));
         }
         Some(("empty", subs)) => {
             let bin = subs
@@ -290,7 +290,11 @@ pub fn main() -> Result<()> {
             let mut g = Graph::empty(16);
             g.formation(0, &[]);
             let size = g.save(bin)?;
-            info!("Empty SODG saved to '{}' ({size} bytes)", bin.display());
+            info!(
+                "Empty SODG saved to '{}' ({})",
+                bin.display(),
+                in_bytes(size)
+            );
         }
         Some(("merge", subs)) => {
             let target = subs
@@ -320,9 +324,10 @@ pub fn main() -> Result<()> {
             })?;
             let size = g.save(target)?;
             info!(
-                "The SODG of {} cells saved to '{}' ({size} bytes)",
+                "The SODG of {} cells saved to '{}' ({})",
                 g.len(),
-                target.display()
+                target.display(),
+                in_bytes(size)
             );
         }
         Some(("dataize", subs)) => {
@@ -340,15 +345,19 @@ pub fn main() -> Result<()> {
             info!("Deserializing the binary file '{}'", bin.display());
             let g = Graph::load(bin.as_path())?;
             info!(
-                "Deserialized {} bytes in {:?}",
-                fs::metadata(bin)?.len(),
-                start.elapsed()
+                "Deserialized {} ({} cells) in {}",
+                in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX)),
+                g.len(),
+                in_time(start.elapsed())
             );
             info!("Dataizing the '{object}' object...");
             let cap = *subs
                 .get_one::<usize>("capacity")
                 .context("The capacity is required")?;
-            info!("Allocating {cap} cells for the graph");
+            info!(
+                "Allocating {cap} cells ({EDGES} edges each) for the graph ({} in memory)",
+                in_bytes(cap.saturating_mul(cell_size()))
+            );
             let mut uni = Universe::with_capacity(g, cap)?;
             register(&mut uni);
             let begin = Instant::now();
@@ -357,12 +366,13 @@ pub fn main() -> Result<()> {
             if let Some(dump) = subs.get_one::<PathBuf>("dump") {
                 debug!("dump: {}", dump.display());
                 let size = uni.dump(dump)?;
-                info!("Dump saved to '{}' ({size} bytes)", dump.display());
+                info!("Dump saved to '{}' ({})", dump.display(), in_bytes(size));
             }
             let ret = r?.print();
             info!(
-                "Dataization result, in {spent:?} ({:?} since start) is: {ret}",
-                start.elapsed()
+                "Dataization result, in {} ({} since start) is: {ret}",
+                in_time(spent),
+                in_time(start.elapsed())
             );
             println!("{ret}");
         }
@@ -377,9 +387,10 @@ pub fn main() -> Result<()> {
             info!("Deserializing the binary file '{}'", bin.display());
             let g = Graph::load(bin.as_path())?;
             info!(
-                "Deserialized {} bytes in {:?}",
-                fs::metadata(bin)?.len(),
-                start.elapsed()
+                "Deserialized {} ({} cells) in {}",
+                in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX)),
+                g.len(),
+                in_time(start.elapsed())
             );
             let root = root_of(&g, subs)?;
             let ignore: HashSet<usize> = ignored(subs).into_iter().collect();
@@ -393,9 +404,9 @@ pub fn main() -> Result<()> {
             };
             out.write_all(content.as_bytes())?;
             info!(
-                "DOT graph saved, {} bytes in {:?}",
-                content.len(),
-                start.elapsed()
+                "DOT graph saved, {} in {}",
+                in_bytes(content.len()),
+                in_time(start.elapsed())
             );
         }
         Some(("inspect", subs)) => {
@@ -406,7 +417,10 @@ pub fn main() -> Result<()> {
                 return Err(anyhow!("The file '{}' doesn't exist", bin.display()));
             }
             println!("File: {}", bin.display());
-            println!("Size: {} bytes", fs::metadata(bin)?.len());
+            println!(
+                "Size: {}",
+                in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX))
+            );
             let g = Graph::load(bin.as_path())?;
             let keys: HashSet<usize> = g.keys().into_iter().collect();
             println!("Total cells: {}", keys.len());
@@ -456,6 +470,57 @@ pub fn main() -> Result<()> {
 
 /// Take the ID of the root cell from the `--root` option and make
 /// sure the cell is in the graph.
+/// Print the duration for a human, in whole units, like `433ms` or `32s`.
+fn in_time(d: Duration) -> String {
+    let secs = d.as_secs();
+    if secs >= 3600 {
+        format!("{}h {}m", secs / 3600, secs % 3600 / 60)
+    } else if secs >= 60 {
+        format!("{}m {}s", secs / 60, secs % 60)
+    } else if secs >= 1 {
+        format!("{secs}s")
+    } else if d.as_millis() >= 1 {
+        format!("{}ms", d.as_millis())
+    } else {
+        format!("{}µs", d.as_micros())
+    }
+}
+
+#[test]
+fn prints_time_for_human() {
+    assert_eq!("0µs", in_time(Duration::ZERO));
+    assert_eq!("999µs", in_time(Duration::from_micros(999)));
+    assert_eq!("433ms", in_time(Duration::from_micros(433_900)));
+    assert_eq!("32s", in_time(Duration::from_millis(32_700)));
+    assert_eq!("2m 5s", in_time(Duration::from_secs(125)));
+    assert_eq!("1h 1m", in_time(Duration::from_secs(3_670)));
+}
+
+/// Print the number of bytes for a human, like `1.2 GB`.
+fn in_bytes(total: usize) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    #[allow(clippy::cast_precision_loss)]
+    let mut size = total as f64;
+    let mut unit = 0;
+    while size >= 1000.0 && unit < UNITS.len() - 1 {
+        size /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{total} {}", UNITS[0])
+    } else {
+        format!("{size:.1} {}", UNITS[unit])
+    }
+}
+
+#[test]
+fn prints_bytes_for_human() {
+    assert_eq!("0 B", in_bytes(0));
+    assert_eq!("999 B", in_bytes(999));
+    assert_eq!("1.5 KB", in_bytes(1_500));
+    assert_eq!("1.2 GB", in_bytes(1_245_000_000));
+}
+
 fn root_of(g: &Graph, subs: &ArgMatches) -> Result<usize> {
     let root = *subs
         .get_one::<u32>("root")
