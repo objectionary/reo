@@ -56,7 +56,8 @@ pub fn main() -> Result<()> {
                 .long("verbose")
                 .short('v')
                 .required(false)
-                .help("Print all debug messages")
+                .global(true)
+                .help("Print info messages, like the time of dataization")
                 .action(ArgAction::SetTrue),
         )
         .arg(
@@ -64,6 +65,7 @@ pub fn main() -> Result<()> {
                 .long("trace")
                 .short('t')
                 .required(false)
+                .global(true)
                 .help("Print all debug AND trace messages (be careful!)")
                 .action(ArgAction::SetTrue),
         )
@@ -242,10 +244,10 @@ pub fn main() -> Result<()> {
         )
         .get_matches();
     let mut logger = SimpleLogger::new().without_timestamps();
-    logger = logger.with_level(if matches.get_flag("verbose") {
-        LevelFilter::Info
-    } else if matches.get_flag("trace") {
+    logger = logger.with_level(if matches.get_flag("trace") {
         LevelFilter::Trace
+    } else if matches.get_flag("verbose") {
+        LevelFilter::Info
     } else {
         LevelFilter::Warn
     });
@@ -349,14 +351,19 @@ pub fn main() -> Result<()> {
             info!("Allocating {cap} cells for the graph");
             let mut uni = Universe::with_capacity(g, cap)?;
             register(&mut uni);
+            let begin = Instant::now();
             let r = uni.dataize(format!("Φ.{object}").as_str());
+            let spent = begin.elapsed();
             if let Some(dump) = subs.get_one::<PathBuf>("dump") {
                 debug!("dump: {}", dump.display());
                 let size = uni.dump(dump)?;
                 info!("Dump saved to '{}' ({size} bytes)", dump.display());
             }
             let ret = r?.print();
-            info!("Dataization result, in {:?} is: {ret}", start.elapsed());
+            info!(
+                "Dataization result, in {spent:?} ({:?} since start) is: {ret}",
+                start.elapsed()
+            );
             println!("{ret}");
         }
         Some(("dot", subs)) => {
