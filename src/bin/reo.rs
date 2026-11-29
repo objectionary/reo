@@ -280,7 +280,7 @@ pub fn main() -> Result<()> {
                 .with_context(|| format!("Failed to compile '{}'", src.display()))?;
             info!("Deployed {} cells from '{}'", g.len(), src.display());
             let size = g.save(bin)?;
-            info!("The SODG saved to '{}' ({size} bytes)", bin.display());
+            info!("The SODG saved to '{}' ({})", bin.display(), in_bytes(size));
         }
         Some(("empty", subs)) => {
             let bin = subs
@@ -290,7 +290,11 @@ pub fn main() -> Result<()> {
             let mut g = Graph::empty(16);
             g.formation(0, &[]);
             let size = g.save(bin)?;
-            info!("Empty SODG saved to '{}' ({size} bytes)", bin.display());
+            info!(
+                "Empty SODG saved to '{}' ({})",
+                bin.display(),
+                in_bytes(size)
+            );
         }
         Some(("merge", subs)) => {
             let target = subs
@@ -320,9 +324,10 @@ pub fn main() -> Result<()> {
             })?;
             let size = g.save(target)?;
             info!(
-                "The SODG of {} cells saved to '{}' ({size} bytes)",
+                "The SODG of {} cells saved to '{}' ({})",
                 g.len(),
-                target.display()
+                target.display(),
+                in_bytes(size)
             );
         }
         Some(("dataize", subs)) => {
@@ -361,7 +366,7 @@ pub fn main() -> Result<()> {
             if let Some(dump) = subs.get_one::<PathBuf>("dump") {
                 debug!("dump: {}", dump.display());
                 let size = uni.dump(dump)?;
-                info!("Dump saved to '{}' ({size} bytes)", dump.display());
+                info!("Dump saved to '{}' ({})", dump.display(), in_bytes(size));
             }
             let ret = r?.print();
             info!(
@@ -399,8 +404,8 @@ pub fn main() -> Result<()> {
             };
             out.write_all(content.as_bytes())?;
             info!(
-                "DOT graph saved, {} bytes in {}",
-                content.len(),
+                "DOT graph saved, {} in {}",
+                in_bytes(content.len()),
                 in_time(start.elapsed())
             );
         }
@@ -412,7 +417,10 @@ pub fn main() -> Result<()> {
                 return Err(anyhow!("The file '{}' doesn't exist", bin.display()));
             }
             println!("File: {}", bin.display());
-            println!("Size: {} bytes", fs::metadata(bin)?.len());
+            println!(
+                "Size: {}",
+                in_bytes(usize::try_from(fs::metadata(bin)?.len()).unwrap_or(usize::MAX))
+            );
             let g = Graph::load(bin.as_path())?;
             let keys: HashSet<usize> = g.keys().into_iter().collect();
             println!("Total cells: {}", keys.len());
