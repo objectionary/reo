@@ -9,7 +9,7 @@ use log::{debug, trace};
 use regex::Regex;
 use sodg::{Hex, Kind, Label};
 use std::cmp;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::prelude::*;
@@ -127,6 +127,28 @@ impl Universe {
     #[must_use]
     pub fn atoms(&self) -> usize {
         self.atoms.len()
+    }
+
+    /// The names of the atoms, which the λ-assets of the cells
+    /// in the graph refer to, but which are not registered.
+    ///
+    /// They are sorted, and each of them is there only once. The second
+    /// number returned is how many different atoms the graph refers to,
+    /// registered or not.
+    #[must_use]
+    pub fn unknown_atoms(&self) -> (Vec<String>, usize) {
+        let used: BTreeSet<String> = self
+            .g
+            .keys()
+            .into_iter()
+            .filter_map(|c| self.g.atom(c).map(ToString::to_string))
+            .collect();
+        let total = used.len();
+        let unknown = used
+            .into_iter()
+            .filter(|name| !self.atoms.contains_key(name))
+            .collect();
+        (unknown, total)
     }
 
     /// Registers a new atom, by the name of the λ-asset, like `L_inc`.
@@ -959,8 +981,10 @@ fn grows_the_graph() -> Result<()> {
 fn counts_what_it_does() -> Result<()> {
     let mut uni = Universe::with_capacity(deploy(EXAMPLE)?, 64)?;
     assert_eq!(0, uni.atoms());
+    assert_eq!((vec!["L_inc".to_string()], 1), uni.unknown_atoms());
     uni.register("L_inc", inc);
     assert_eq!(1, uni.atoms());
+    assert_eq!((vec![], 1), uni.unknown_atoms());
     assert_eq!(Stats::default().atoms, uni.stats().atoms);
     assert_eq!(42, uni.dataize("Φ.foo")?.to_i64()?);
     let s = uni.stats();

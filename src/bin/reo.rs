@@ -361,6 +361,16 @@ pub fn main() -> Result<()> {
             let mut uni = Universe::with_capacity(g, cap)?;
             register(&mut uni);
             info!("There are {} atoms in REO", uni.atoms());
+            let (unknown, used) = uni.unknown_atoms();
+            if unknown.is_empty() {
+                info!("The graph refers to {used} atoms, all of them are in REO");
+            } else {
+                info!(
+                    "The graph refers to {used} atoms, {} of them are not in REO: {}",
+                    unknown.len(),
+                    unknown.join(", ")
+                );
+            }
             let begin = Instant::now();
             let r = uni.dataize(format!("Φ.{object}").as_str());
             let spent = begin.elapsed();

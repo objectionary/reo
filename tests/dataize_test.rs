@@ -133,3 +133,25 @@ fn prints_stats_when_graph_is_full() -> Result<()> {
         .stdout(predicates::str::contains("6 of 6 cells used (100%)"));
     Ok(())
 }
+
+#[test]
+fn prints_unknown_atoms_when_verbose() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one(
+        "F c0 foo bar\nF c1\nΔ c1 2A\nP c0 foo c1\nF c2\nλ c2 L_nowhere\nP c0 bar c2",
+        first.clone(),
+    )?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--verbose")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(
+            "The graph refers to 1 atoms, 1 of them are not in REO: L_nowhere",
+        ));
+    Ok(())
+}
