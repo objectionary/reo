@@ -7,23 +7,31 @@ name: tarpaulin
   push:
     branches:
       - master
+  workflow_dispatch:
 concurrency:
   group: tarpaulin-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   tarpaulin:
-    timeout-minutes: 15
+    timeout-minutes: 30
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
-          toolchain: stable
-          override: true
-      - uses: actions-rs/tarpaulin@v0.1
+          distribution: 'temurin'
+          java-version: 25
+          cache: maven
+          cache-dependency-path: test-pom.xml
+      - uses: objectionary/phino@0.0.170
         with:
-          version: '0.15.0'
-          args: '-- --test-threads 1'
+          version: 0.0.170
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-tarpaulin@0.37.6
+      - run: make
+      - run: cargo tarpaulin --out Xml -- --test-threads 1
       - uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
