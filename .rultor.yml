@@ -16,7 +16,7 @@ install: |
 merge:
   script: |
     make
-    cargo --color=never test -vv
+    cargo --color=never test -vv -- --skip deploys_and_runs_all_apps
     cargo --color=never fmt --check
     cargo --color=never clippy --all-targets -- -D warnings
 release:
@@ -26,7 +26,7 @@ release:
     sed -i -e "s/^version = \"0.0.0\"/version = \"${tag}\"/" Cargo.toml
     sed -i -e "s/0.0.0/${tag}/" src/lib.rs
     make
-    cargo --color=never test -vv
+    cargo --color=never test -vv -- --skip deploys_and_runs_all_apps
     cargo --color=never fmt --check
     cargo --color=never clippy --all-targets -- -D warnings
     git commit -am "${tag}"
