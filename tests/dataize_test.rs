@@ -87,3 +87,20 @@ fn fails_with_too_small_capacity() -> Result<()> {
         .stderr(predicates::str::contains("too small"));
     Ok(())
 }
+
+#[test]
+fn prints_info_messages_when_verbose() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one("F c0 foo\nF c1\nΔ c1 2A\nP c0 foo c1", first.clone())?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--verbose")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Dataization result, in"));
+    Ok(())
+}
