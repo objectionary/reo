@@ -5,6 +5,7 @@ mod common;
 
 use crate::common::compiler::compile_one;
 use anyhow::Result;
+use predicates::boolean::PredicateBooleanExt;
 use tempfile::TempDir;
 
 #[test]
@@ -102,8 +103,77 @@ fn prints_info_messages_when_verbose() -> Result<()> {
         .assert()
         .success()
         .stdout(predicates::str::contains("Dataization result, in"))
+        .stdout(predicates::str::contains(
+            "Dataization stats: 0 cells added",
+        ))
+        .stdout(predicates::str::contains(" atoms in REO"))
         .stdout(predicates::str::contains(" B (2 cells) in "))
         .stdout(predicates::str::contains(" edges each) for the graph ("))
         .stdout(predicates::str::contains("B in memory)"));
+    Ok(())
+}
+
+#[test]
+fn prints_stats_when_graph_is_full() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one(
+        "F c0 foo\nF c1 x φ\nD c4 c1 x\nP c1 φ c4\nF c2\nΔ c2 2A\nA c3 c1 x c2\nP c0 foo c3",
+        first.clone(),
+    )?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--verbose")
+        .arg("--capacity=6")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("The graph is full"))
+        .stdout(predicates::str::contains("6 of 6 cells used (100%)"));
+    Ok(())
+}
+
+#[test]
+fn prints_unknown_atoms_when_verbose() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one(
+        "F c0 foo bar\nF c1\nΔ c1 2A\nP c0 foo c1\nF c2\nλ c2 L_nowhere\nP c0 bar c2",
+        first.clone(),
+    )?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--verbose")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(
+            "The graph refers to 1 atoms, 1 of them are not in REO\n",
+        ))
+        .stdout(predicates::str::contains("L_nowhere").not());
+    Ok(())
+}
+
+#[test]
+fn prints_names_of_unknown_atoms_when_tracing() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let first = tmp.path().join("first.reo");
+    compile_one(
+        "F c0 foo bar\nF c1\nΔ c1 2A\nP c0 foo c1\nF c2\nλ c2 L_nowhere\nP c0 bar c2",
+        first.clone(),
+    )?;
+    assert_cmd::Command::cargo_bin("reo")
+        .unwrap()
+        .arg("dataize")
+        .arg("--trace")
+        .arg(first.as_os_str())
+        .arg("foo")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("The atoms not in REO: L_nowhere"));
     Ok(())
 }

@@ -10,7 +10,7 @@ use clap::ErrorKind::EmptyValue;
 use clap::{crate_version, value_parser, AppSettings, Arg, ArgAction, ArgMatches, Command};
 use colored::Colorize;
 use itertools::Itertools;
-use log::{debug, info, LevelFilter};
+use log::{debug, info, trace, LevelFilter};
 use reo::org::eolang::register;
 use reo::{cell_size, Graph, Universe, EDGES};
 use simple_logger::SimpleLogger;
@@ -360,9 +360,21 @@ pub fn main() -> Result<()> {
             );
             let mut uni = Universe::with_capacity(g, cap)?;
             register(&mut uni);
+            info!("There are {} atoms in REO", uni.atoms());
+            let (unknown, used) = uni.unknown_atoms();
+            if unknown.is_empty() {
+                info!("The graph refers to {used} atoms, all of them are in REO");
+            } else {
+                info!(
+                    "The graph refers to {used} atoms, {} of them are not in REO",
+                    unknown.len()
+                );
+                trace!("The atoms not in REO: {}", unknown.join(", "));
+            }
             let begin = Instant::now();
             let r = uni.dataize(format!("Φ.{object}").as_str());
             let spent = begin.elapsed();
+            info!("Dataization stats: {}", uni.stats());
             if let Some(dump) = subs.get_one::<PathBuf>("dump") {
                 debug!("dump: {}", dump.display());
                 let size = uni.dump(dump)?;

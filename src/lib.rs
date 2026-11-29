@@ -35,9 +35,11 @@
 mod graph;
 pub mod org;
 mod scripts;
+mod stats;
 mod universe;
 
 pub use graph::{cell_size, deploy, merge, validate, Graph, EDGES};
+pub use stats::Stats;
 
 use anyhow::Result;
 use std::collections::HashMap;
@@ -70,6 +72,11 @@ pub struct Universe {
     depth: usize,
     /// Location of snapshots directory.
     snapshots: Option<PathBuf>,
+    /// The ID of the first cell made after the graph was loaded.
+    first: usize,
+    /// What it has done so far; the cells by kind are counted only
+    /// in [`Universe::stats`].
+    stats: Stats,
 }
 
 #[cfg(test)]
