@@ -688,9 +688,14 @@ impl Universe {
             .filter(|f| {
                 f.as_ref()
                     .unwrap()
-                    .path()
-                    .extension()
-                    .is_some_and(|e| e == "dot")
+                    .file_name()
+                    .to_str()
+                    .and_then(|n| n.strip_suffix(".dot"))
+                    .is_some_and(|n| {
+                        !n.is_empty()
+                            && !n.starts_with('0')
+                            && n.bytes().all(|b| b.is_ascii_digit())
+                    })
             })
             .count();
         debug!("{total} snapshot files already in {}", home.display());
@@ -1199,6 +1204,18 @@ fn takes_snapshots_in_non_utf8_directory() -> Result<()> {
     let mut uni = Universe::empty().with_snapshots(&home);
     uni.snapshot("The end")?;
     assert!(home.join("1.dot").exists());
+    Ok(())
+}
+
+#[test]
+fn numbers_snapshots_past_unrelated_dot_file() -> Result<()> {
+    let tmp = tempfile::TempDir::new()?;
+    for name in ["notes.dot", "0.dot", "01.dot"] {
+        fs::write(tmp.path().join(name), "digraph notes {}")?;
+    }
+    let mut uni = Universe::empty().with_snapshots(tmp.path());
+    uni.snapshot("The end")?;
+    assert!(tmp.path().join("1.dot").exists());
     Ok(())
 }
 
