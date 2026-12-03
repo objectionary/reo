@@ -700,10 +700,16 @@ impl Universe {
             .count();
         debug!("{total} snapshot files already in {}", home.display());
         if total == 0 {
-            fs::copy("surge-make/Makefile", home.join("Makefile"))
-                .context(anyhow!("Can't copy Makefile to '{}'", home.display()))?;
-            fs::copy("surge-make/doc.tex", home.join("doc.tex"))
-                .context(anyhow!("Can't copy doc.tex to '{}'", home.display()))?;
+            fs::write(
+                home.join("Makefile"),
+                include_bytes!("../surge-make/Makefile"),
+            )
+            .context(anyhow!("Can't write Makefile to '{}'", home.display()))?;
+            fs::write(
+                home.join("doc.tex"),
+                include_bytes!("../surge-make/doc.tex"),
+            )
+            .context(anyhow!("Can't write doc.tex to '{}'", home.display()))?;
             fs::write(home.join("list.tex"), b"").context(anyhow!("Can't write empty list.tex"))?;
             debug!("Snapshot dir created: {}", home.display());
         }
