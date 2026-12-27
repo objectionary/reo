@@ -21,7 +21,7 @@ jobs:
           java-version: 25
           cache: maven
           cache-dependency-path: test-pom.xml
-      - uses: objectionary/phino@0.0.171
+      - uses: objectionary/phino@0.0.184
         with:
           version: 0.0.171
       - uses: dtolnay/rust-toolchain@stable
